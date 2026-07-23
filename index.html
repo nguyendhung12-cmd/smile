@@ -18,9 +18,7 @@
   .hint{font-size:13px;color:var(--muted);text-align:center;margin:0 0 14px;}
   .bigbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--line);border-radius:16px;padding:26px 8px;text-align:center;cursor:pointer;background:#fafafa;transition:.15s;}
   .bigbtn:hover{border-color:var(--teal2);background:#f0fdfa;}
-  .bigbtn .ic{font-size:34px;}
-  .bigbtn .lb{font-weight:800;font-size:15px;}
-  .bigbtn .sub{font-size:12px;color:var(--muted);}
+  .bigbtn .ic{font-size:34px;} .bigbtn .lb{font-weight:800;font-size:15px;} .bigbtn .sub{font-size:12px;color:var(--muted);}
   .uploads{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px;}
   .slot{border:2px dashed var(--line);border-radius:14px;padding:14px 8px;text-align:center;cursor:pointer;background:#fafafa;}
   .slot.filled{border-style:solid;border-color:var(--teal);}
@@ -63,7 +61,6 @@
   <main>
     <p class="hint" id="hint">Chụp hoặc tải ảnh cười của bạn, AI sẽ vẽ thử hàm răng đẹp.</p>
 
-    <!-- CHE DO TU DONG (khi da noi n8n): 1 anh -> AI -->
     <div id="autoBox">
       <label class="bigbtn">
         <div class="ic">📸</div>
@@ -73,7 +70,6 @@
       </label>
     </div>
 
-    <!-- CHE DO THU CONG (khi chua noi n8n): tai 2 anh -->
     <div id="manualBox" style="display:none">
       <div class="uploads">
         <label class="slot" id="slotBefore"><div class="ic">😬</div><div class="lb">Ảnh trước</div><div class="sub">Răng hiện tại</div>
@@ -103,28 +99,41 @@
 </div>
 
 <script>
-  // ====== CẤU HÌNH — SỬA DÒNG NÀY ======
+  // ====== CẤU HÌNH ======
   const CONFIG = {
-    // Dán URL webhook n8n vào đây (để trống "" => chế độ thủ công 2 ảnh)
+    // Dán URL webhook n8n (để trống "" => chế độ thủ công 2 ảnh)
     endpoint: "https://n8n.leadlab.asia/webhook/smile"
   };
-  // =====================================
+  // =======================
 
   let imgs={before:null,after:null};
-
-  // chon che do
   if(!CONFIG.endpoint){
     document.getElementById('autoBox').style.display='none';
     document.getElementById('manualBox').style.display='block';
     document.getElementById('hint').textContent='Tải ảnh trước và ảnh sau (AI đã tạo) để so sánh.';
   }
 
+  // Nan thang huong xoay (EXIF) + nen anh -> tra ve dataURL JPEG
+  async function normalizeImage(file, maxDim=1280, quality=0.9){
+    let bmp;
+    try{
+      bmp = await createImageBitmap(file, { imageOrientation:'from-image' });
+    }catch(e){
+      bmp = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=URL.createObjectURL(file); });
+    }
+    let w=bmp.width||bmp.naturalWidth, h=bmp.height||bmp.naturalHeight;
+    const scale=Math.min(1, maxDim/Math.max(w,h));
+    w=Math.round(w*scale); h=Math.round(h*scale);
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').drawImage(bmp,0,0,w,h);
+    return c.toDataURL('image/jpeg', quality);
+  }
   function fileToDataURL(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);});}
 
-  // ----- CHE DO TU DONG -----
   async function autoRun(input){
     const f=input.files[0]; if(!f) return;
-    const before=await fileToDataURL(f);
+    let before;
+    try{ before=await normalizeImage(f); }catch(e){ before=await fileToDataURL(f); }
     imgs.before=before;
     document.getElementById('err').style.display='none';
     document.getElementById('autoBox').style.display='none';
@@ -134,7 +143,7 @@
       if(!res.ok) throw new Error('HTTP '+res.status);
       const data=await res.json();
       const url=data.result||data.output||(Array.isArray(data)?data[0]:null);
-      if(!url) throw new Error('Không nhận được ảnh kết quả');
+      if(!url) throw new Error(data.error||'Không nhận được ảnh kết quả');
       imgs.after=url; showCompare();
     }catch(e){
       showErr('Có lỗi khi tạo ảnh: '+e.message+'. Thử lại nhé.');
@@ -144,10 +153,10 @@
     }
   }
 
-  // ----- CHE DO THU CONG -----
   async function loadManual(input,which){
     const f=input.files[0]; if(!f) return;
-    const url=await fileToDataURL(f); imgs[which]=url;
+    let url; try{ url=await normalizeImage(f); }catch(e){ url=await fileToDataURL(f); }
+    imgs[which]=url;
     const slot=document.getElementById(which==='before'?'slotBefore':'slotAfter');
     slot.classList.add('filled');
     let t=slot.querySelector('img.thumb'); if(!t){t=document.createElement('img');t.className='thumb';slot.appendChild(t);} t.src=url;
@@ -179,8 +188,7 @@
   function showErr(m){const e=document.getElementById('err');e.textContent=m;e.style.display='block';}
   function renameClinic(){const n=prompt('Tên phòng khám:',document.getElementById('clinicName').textContent);
     if(n){document.getElementById('clinicName').textContent=n;document.getElementById('logo').textContent=n.trim().charAt(0).toUpperCase();}}
-  function booking(){ if(CONFIG.bookingUrl){location.href=CONFIG.bookingUrl;return;}
-    alert('Ở bản thật, nút này mở form đặt lịch hoặc mở chatbot thu số điện thoại → về dashboard lead của bạn.'); }
+  function booking(){ alert('Ở bản thật, nút này mở form đặt lịch hoặc chatbot thu số điện thoại → về dashboard lead của bạn.'); }
 </script>
 </body>
 </html>
