@@ -32,9 +32,9 @@
   @keyframes spin{to{transform:rotate(360deg);}}
   .compare{position:relative;width:100%;aspect-ratio:1/1;border-radius:16px;overflow:hidden;background:#eef2f5;display:none;margin-top:14px;box-shadow:0 8px 24px rgba(15,118,110,.15);}
   .compare.show{display:block;}
+  /* CA HAI anh dung chung khung + cung cach cat -> khit nhau tuyet doi */
   .compare>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;}
-  .after-wrap{position:absolute;inset:0;overflow:hidden;width:50%;}
-  .after-wrap img{position:absolute;inset:0;height:100%;width:auto;max-width:none;object-fit:cover;}
+  #afterImg{clip-path:inset(0 0 0 50%);}
   .divider{position:absolute;top:0;bottom:0;left:50%;width:3px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.3);transform:translateX(-50%);}
   .handle{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:var(--teal);cursor:ew-resize;}
   .tag{position:absolute;bottom:10px;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;color:#fff;}
@@ -84,7 +84,7 @@
 
     <div class="compare" id="compare">
       <img id="beforeImg" alt="trước">
-      <div class="after-wrap" id="afterWrap"><img id="afterImg" alt="sau"></div>
+      <img id="afterImg" alt="sau">
       <div class="divider" id="divider"></div>
       <div class="handle" id="handle">⟺</div>
       <span class="tag before">TRƯỚC</span><span class="tag after">SAU</span>
@@ -101,8 +101,7 @@
 <script>
   // ====== CẤU HÌNH ======
   const CONFIG = {
-    // Dán URL webhook n8n (để trống "" => chế độ thủ công 2 ảnh)
-    endpoint: "https://n8n.leadlab.asia/webhook/smile"
+    endpoint: "https://n8n.leadlab.asia/webhook/smile"   // để trống "" => chế độ thủ công 2 ảnh
   };
   // =======================
 
@@ -113,14 +112,10 @@
     document.getElementById('hint').textContent='Tải ảnh trước và ảnh sau (AI đã tạo) để so sánh.';
   }
 
-  // Nan thang huong xoay (EXIF) + nen anh -> tra ve dataURL JPEG
   async function normalizeImage(file, maxDim=1280, quality=0.9){
     let bmp;
-    try{
-      bmp = await createImageBitmap(file, { imageOrientation:'from-image' });
-    }catch(e){
-      bmp = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=URL.createObjectURL(file); });
-    }
+    try{ bmp = await createImageBitmap(file, { imageOrientation:'from-image' }); }
+    catch(e){ bmp = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=URL.createObjectURL(file); }); }
     let w=bmp.width||bmp.naturalWidth, h=bmp.height||bmp.naturalHeight;
     const scale=Math.min(1, maxDim/Math.max(w,h));
     w=Math.round(w*scale); h=Math.round(h*scale);
@@ -132,8 +127,7 @@
 
   async function autoRun(input){
     const f=input.files[0]; if(!f) return;
-    let before;
-    try{ before=await normalizeImage(f); }catch(e){ before=await fileToDataURL(f); }
+    let before; try{ before=await normalizeImage(f); }catch(e){ before=await fileToDataURL(f); }
     imgs.before=before;
     document.getElementById('err').style.display='none';
     document.getElementById('autoBox').style.display='none';
@@ -148,9 +142,7 @@
     }catch(e){
       showErr('Có lỗi khi tạo ảnh: '+e.message+'. Thử lại nhé.');
       document.getElementById('autoBox').style.display='block';
-    }finally{
-      document.getElementById('loading').classList.remove('show');
-    }
+    }finally{ document.getElementById('loading').classList.remove('show'); }
   }
 
   async function loadManual(input,which){
@@ -172,7 +164,7 @@
     setSplit(50);
   }
   function setSplit(v){
-    document.getElementById('afterWrap').style.width=v+'%';
+    document.getElementById('afterImg').style.clipPath = 'inset(0 0 0 '+v+'%)';
     document.getElementById('divider').style.left=v+'%';
     document.getElementById('handle').style.left=v+'%';
     document.getElementById('range').value=v;
